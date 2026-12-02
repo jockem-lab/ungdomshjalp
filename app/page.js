@@ -12,7 +12,7 @@ import { gammaltProv, SKOLVERKET_SIDA } from "../lib/gamlaprov";
 import { NIVAER, nivaNamn } from "../lib/niva";
 import { lasFil, FIL_ACCEPT } from "../lib/filer";
 import { dagensUttryck, slumpa, PEPP_RATT, PEPP_FEL } from "../lib/koreanska";
-import { DJUR, KLISTER, SPELARE, MARKEN, WIKI_TITEL, KLUBB_WIKI, KPOP, KPOP_GRUPPER, kpopGrupp, klaraGrupper, tomBelo, dagarIRad, belona, medJustering, upplasta, langstaKedja, utmaningsLage, allaUtmaningar, spelareMedNamn, nyUtm, GULD, HALO } from "../lib/belo";
+import { DJUR, KLISTER, SPELARE, MARKEN, WIKI_TITEL, KLUBB_WIKI, KPOP, KPOP_GRUPPER, kpopGrupp, klaraGrupper, tomBelo, dagarIRad, belona, medJustering, upplasta, langstaKedja, utmaningsLage, allaUtmaningar, spelareMedNamn, nyUtm, harUtmaningar, antalSpecial, CAPY, CAPY_ALBUM } from "../lib/belo";
 import { STICKERS, EXTRA_STICKERS, gavoSticker } from "../lib/poang";
 
 function lasLagrat(nyckel, standard) {
@@ -270,8 +270,8 @@ export default function App() {
       setMaterial(lasLagrat(`${prefix}material-${barnId}`, []));
       setAmnen(lasLagrat(`${prefix}amnen-${barnId}`, STANDARD_AMNEN));
       let lokal = lasLagrat(`${prefix}belo-${barnId}`, tomBelo());
-      // Verners utmaningar för guld- och halostickers räknas från första gången appen öppnas med dem.
-      if (hittaBarn(barnId)?.belo === "fotboll" && !lokal.utm) {
+      // Utmaningarna för guld- och halostickers räknas från första gången appen öppnas med dem.
+      if (harUtmaningar(hittaBarn(barnId)?.belo) && !lokal.utm) {
         lokal = { ...lokal, utm: nyUtm() };
         sparaLagrat(`${prefix}belo-${barnId}`, lokal);
       }
@@ -306,8 +306,10 @@ export default function App() {
   // antal = hur många frågor/kort passet hade (behövs för utmaningen "helt utan fel").
   function geBelöning(andel, antal = 0) {
     const b = hittaBarn(barnId);
-    const sprak = aktivt?.amneTyp === "sprak" || /svenska|engelska|språk/i.test(aktivt?.amneNamn || aktivt?.amne || "");
-    const { belo: nyVisad, vinst } = belona(beloVisad, b?.belo || "dagar", andel, { antal, sprak });
+    const amne = aktivt?.amneNamn || aktivt?.amne || "";
+    const sprak = aktivt?.amneTyp === "sprak" || /svenska|engelska|språk/i.test(amne);
+    const matte = aktivt?.amneTyp === "matte" || /matte|matematik/i.test(amne);
+    const { belo: nyVisad, vinst } = belona(beloVisad, b?.belo || "dagar", andel, { antal, sprak, matte });
     const ny = { ...nyVisad, samling: (belo.samling || 0) + ((nyVisad.samling || 0) - (beloVisad.samling || 0)) };
     setBelo(ny);
     sparaLagrat(`${prefix}belo-${barnId}`, ny);
@@ -997,7 +999,7 @@ function demoAndring(data, a) {
   return ny;
 }
 
-const BELO_NAMN = { djur: "Djursamling", klister: "Klistermärken", fotboll: "Liverpool-spelarkort", kpop: "K-pop-stickers", dagar: "Dagar i rad" };
+const BELO_NAMN = { djur: "Djursamling", capy: "Djur och capybaror", klister: "Klistermärken", fotboll: "Liverpool-spelarkort", kpop: "K-pop-stickers", dagar: "Dagar i rad" };
 
 // Ett barns belöningar i föräldravyn: vad som är upplåst, ändra antal och hemliga stickers.
 function BeloAdmin({ barn, belo, stickers, vantar, onAndra }) {
@@ -1044,7 +1046,7 @@ function BeloAdmin({ barn, belo, stickers, vantar, onAndra }) {
               {u.utmaningar.map((x) => (
                 <span key={x.id} className={`adminutm-rad${x.klar ? " klar" : ""}`}>
                   <span className={`utm-marke ${x.sort}`}>{x.sort === "halo" ? "HALO" : "GULD"}</span>
-                  <span style={{ flex: 1, minWidth: 0 }}>{x.spelare}: {x.text.toLowerCase()}</span>
+                  <span style={{ flex: 1, minWidth: 0 }}>{x.namn}: {x.text.toLowerCase()}</span>
                   <span className="dov">{x.klar ? "Klar ✓" : `${x.nu}/${x.mal}`}</span>
                 </span>
               ))}
@@ -1558,8 +1560,12 @@ function beloKort(barn, belo) {
   if (barn.belo === "klister") return `Mina klistermärken: ${belo.samling || 0}`;
   if (barn.belo === "kpop") return `Mina K-pop-stickers: ${Math.min(belo.samling || 0, KPOP.length)} av ${KPOP.length}`;
   if (barn.belo === "fotboll") {
-    const special = allaUtmaningar(utmaningsLage(belo)).filter((u) => u.klar).length;
-    return `Mina spelarkort: ${Math.min(belo.samling || 0, SPELARE.length)} av ${SPELARE.length} · ★ ${special} av ${GULD.length + HALO.length}`;
+    const special = allaUtmaningar(utmaningsLage(belo, "fotboll")).filter((u) => u.klar).length;
+    return `Mina spelarkort: ${Math.min(belo.samling || 0, SPELARE.length)} av ${SPELARE.length} · ★ ${special} av ${antalSpecial("fotboll")}`;
+  }
+  if (barn.belo === "capy") {
+    const special = allaUtmaningar(utmaningsLage(belo, "capy")).filter((u) => u.klar).length;
+    return `Mina stickers: ${Math.min(belo.samling || 0, CAPY_ALBUM.length)} av ${CAPY_ALBUM.length} · ★ ${special} av ${antalSpecial("capy")}`;
   }
   const d = dagarIRad(belo.dagar || []);
   return `${d} ${d === 1 ? "dag" : "dagar"} i rad`;
@@ -1591,6 +1597,33 @@ function Vinst({ barn, vinst, bilder }) {
         <span className="dov">
           {vinst.totalt > KPOP.length ? `Albumet är fullt! Nu samlar du glittriga holo-stickers: ${Math.min(vinst.totalt - KPOP.length, KPOP.length)} av ${KPOP.length}.` : `Du har ${vinst.totalt} av ${KPOP.length} stickers.`}
         </span>
+      </div>
+    );
+  }
+  if (vinst.typ === "capy") {
+    return (
+      <div className="vinst" style={{ background: barn.ljus }}>
+        <span style={{ fontWeight: 800 }}>{vinst.nya.length > 1 ? "Två nya stickers!" : "Ny sticker!"}</span>
+        <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
+          {vinst.nya.map((x, i) =>
+            x.sort === "capy" ? <CapySticker key={i} sticker={x} ny /> : (
+              <span key={i} className="samlad" style={{ background: "#fff" }}>
+                <span style={{ fontSize: 44 }} aria-hidden="true">{x.tecken}</span>
+                <span style={{ fontSize: 13, fontWeight: 700 }}>{x.namn}</span>
+              </span>
+            )
+          )}
+        </div>
+        <span className="dov">
+          {vinst.totalt > CAPY_ALBUM.length ? `Albumet är fullt! Du har samlat ${vinst.totalt} totalt.` : `Du har ${vinst.totalt} av ${CAPY_ALBUM.length} stickers.`}
+        </span>
+        {(vinst.special || []).map((u) => (
+          <div key={u.id} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
+            <strong>{u.sort === "halo" ? "Ny halosticker!" : "Ny guldsticker!"} Du klarade: {u.text.toLowerCase()}.</strong>
+            <CapySpecial utmaning={u} ny />
+          </div>
+        ))}
+        {barn.koreanska && <span style={{ fontWeight: 800 }}><span className="hangul-liten">대박!</span> daebak · Grymt jobbat!</span>}
       </div>
     );
   }
@@ -1666,7 +1699,15 @@ function Beloningar({ barn, belo, bilder, egna, onBilder, onTillbaka }) {
             </div>
           )}
           {!andra && <p className="dov">Du har gjort {belo.forhor || 0} förhör och tränat {(belo.dagar || []).length} olika dagar.</p>}
-          {!andra && <Utmaningar belo={belo} bilder={bilder} />}
+          {!andra && (
+            <Utmaningar
+              belo={belo}
+              typ="fotboll"
+              halotext="De svåraste utmaningarna, för de största legendarerna."
+              extra="Språkpass = pass i svenska, engelska eller andra språk."
+              kort={(u) => <SpecialKort utmaning={u} bild={bilder?.spelare?.[u.spelare]} last={!u.klar} />}
+            />
+          )}
           {!andra && <h2>Vanliga spelarkort</h2>}
           <div className="spelargrid">
             {SPELARE.map((sp, i) =>
@@ -1686,6 +1727,7 @@ function Beloningar({ barn, belo, bilder, egna, onBilder, onTillbaka }) {
     );
   }
   if (barn.belo === "kpop") return <KpopAlbum barn={barn} belo={belo} onTillbaka={onTillbaka} />;
+  if (barn.belo === "capy") return <CapyAlbum barn={barn} belo={belo} onTillbaka={onTillbaka} />;
   const lista = barn.belo === "djur" ? DJUR : barn.belo === "klister" ? KLISTER : null;
   const antal = belo.samling || 0;
   const dagar = dagarIRad(belo.dagar || []);
@@ -1841,6 +1883,206 @@ function KpopAlbum({ barn, belo, onTillbaka }) {
   );
 }
 
+// ---------- Ediths capybara-stickers ----------
+// Allt ritas här i koden: en knubbig capybara (samma som på hennes startsida) och en sak per sticker.
+// Inga bilder i repot. Varje sticker har ett koreanskt ord som läses upp när man trycker på det.
+const K = "#5B3A24"; // konturfärg
+const S = { stroke: K, strokeWidth: 3, strokeLinejoin: "round", strokeLinecap: "round" };
+
+function Blomma({ x, y, r = 5, farg = "#F472B6", mitt = "#FDE047" }) {
+  return (
+    <g>
+      {[0, 72, 144, 216, 288].map((v) => (
+        <circle key={v} cx={x + r * 1.1 * Math.cos((v - 90) * Math.PI / 180)} cy={y + r * 1.1 * Math.sin((v - 90) * Math.PI / 180)} r={r} fill={farg} stroke={K} strokeWidth="1.6" />
+      ))}
+      <circle cx={x} cy={y} r={r * 0.7} fill={mitt} />
+    </g>
+  );
+}
+
+function Stjarna({ x, y, r = 10, farg = "#FACC15", kant = true }) {
+  const p = [];
+  for (let i = 0; i < 10; i++) {
+    const rr = i % 2 ? r * 0.45 : r;
+    const v = (i * 36 - 90) * Math.PI / 180;
+    p.push(`${(x + rr * Math.cos(v)).toFixed(1)},${(y + rr * Math.sin(v)).toFixed(1)}`);
+  }
+  return <polygon points={p.join(" ")} fill={farg} {...(kant ? { stroke: K, strokeWidth: 2, strokeLinejoin: "round" } : {})} />;
+}
+
+function Hjarta({ x, y, s = 1, farg = "#F43F5E" }) {
+  return <path transform={`translate(${x} ${y}) scale(${s})`} d="M0 8 C-9 1 -10 -6 -5 -8 C-2 -9 0 -7 0 -5 C0 -7 2 -9 5 -8 C10 -6 9 1 0 8 Z" fill={farg} stroke={K} strokeWidth={2 / s} strokeLinejoin="round" />;
+}
+
+// Varje sak: bak (ritas bakom capybaran), fram (framför) och blund (blundande ögon).
+const CAPY_SAKER = {
+  gyul: { fram: <g><circle cx="60" cy="2" r="10" fill="#FB923C" {...S} /><path d="M60 -8 q7 -7 13 -2 q-7 5 -13 2z" fill="#4ADE80" stroke={K} strokeWidth="2" /></g> },
+  kkot: { fram: <Blomma x={84} y={8} r={5.5} /> },
+  byeol: { fram: <g><Stjarna x={104} y={16} r={13} /><Stjarna x={16} y={8} r={7} /></g> },
+  sarang: { fram: <g><Hjarta x={60} y={88} s={1.5} /><Hjarta x={102} y={12} s={0.9} farg="#FB7185" /><Hjarta x={18} y={22} s={0.7} farg="#FDA4AF" /></g> },
+  mujigae: { bak: <g fill="none" strokeWidth="7">{["#F87171", "#FB923C", "#FACC15", "#4ADE80", "#60A5FA", "#A78BFA"].map((f, i) => <path key={f} d={`M${2 + i * 7} 72 A${58 - i * 7} ${58 - i * 7} 0 0 1 ${118 - i * 7} 72`} stroke={f} />)}</g> },
+  moja: { fram: <g><path d="M35 22 C35 2 85 2 85 22 Z" fill="#60A5FA" {...S} /><rect x="33" y="16" width="54" height="9" rx="4.5" fill="#2563EB" {...S} /><circle cx="60" cy="-1" r="6.5" fill="#fff" {...S} /></g> },
+  aiseukeurim: { fram: <g><path d="M50 84 L60 106 L70 84 Z" fill="#F59E0B" {...S} /><path d="M54 90 l10 6 M66 90 l-9 8" stroke="#B45309" strokeWidth="1.5" /><circle cx="60" cy="80" r="10" fill="#F9A8D4" {...S} /><circle cx="57" cy="72" r="2.5" fill="#EF4444" /></g> },
+  pungseon: { fram: <g><path d="M98 92 q10 -24 4 -46" fill="none" stroke={K} strokeWidth="2" /><ellipse cx="103" cy="28" rx="13" ry="16" fill="#A78BFA" {...S} /><path d="M100 44 l3 4 l3 -4z" fill="#A78BFA" stroke={K} strokeWidth="1.5" /><ellipse cx="98" cy="22" rx="3" ry="5" fill="#fff" opacity="0.6" /></g> },
+  eumak: { fram: <g><path d="M32 30 C30 -2 90 -2 88 30" fill="none" stroke="#8B5CF6" strokeWidth="6" /><path d="M32 30 C30 -2 90 -2 88 30" fill="none" stroke={K} strokeWidth="1.5" /><rect x="25" y="22" width="12" height="20" rx="5" fill="#8B5CF6" {...S} /><rect x="83" y="22" width="12" height="20" rx="5" fill="#8B5CF6" {...S} /><path d="M106 4 v16 a4 4 0 1 1 -3 -3.5 V4 l9 -2 v4z" fill={K} /></g> },
+  chaek: { fram: <g><path d="M36 84 L60 88 L84 84 L84 104 L60 108 L36 104 Z" fill="#10B981" {...S} /><path d="M60 88 Q49 81 39 83 V100 Q49 98 60 104 Z M60 88 Q71 81 81 83 V100 Q71 98 60 104 Z" fill="#fff" {...S} /><path d="M44 89 h10 M44 94 h10 M66 89 h10 M66 94 h10" stroke="#9CA3AF" strokeWidth="1.5" /></g> },
+  yeonpil: { fram: <g transform="rotate(30 102 66)"><rect x="96" y="34" width="12" height="40" fill="#FACC15" {...S} /><rect x="96" y="28" width="12" height="7" rx="2" fill="#F9A8D4" {...S} /><path d="M96 74 L102 88 L108 74 Z" fill="#FDE68A" {...S} /><path d="M100 83 L102 88 L104 83 Z" fill={K} /></g> },
+  suhak: { fram: <g><text x="60" y="-4" textAnchor="middle" fontSize="17" fontWeight="800" fill="#0E7490" fontFamily="inherit">2+3=5</text><text x="12" y="40" fontSize="16" fontWeight="800" fill="#06B6D4">+</text><text x="102" y="44" fontSize="16" fontWeight="800" fill="#06B6D4">×</text></g> },
+  mogyok: { blund: true, fram: <g><path d="M-4 80 q8 -6 16 0 t16 0 t16 0 t16 0 t16 0 t16 0 t16 0 t16 0 V118 H-4 Z" fill="#7DD3FC" opacity="0.92" stroke="#0284C7" strokeWidth="2" /><circle cx="22" cy="72" r="4" fill="#fff" stroke="#38BDF8" strokeWidth="1.5" /><circle cx="100" cy="66" r="5" fill="#fff" stroke="#38BDF8" strokeWidth="1.5" /><circle cx="108" cy="76" r="3" fill="#fff" stroke="#38BDF8" strokeWidth="1.5" /><circle cx="60" cy="2" r="9" fill="#FB923C" {...S} /></g> },
+  dal: { blund: true, bak: <path d="M22 -10 A16 16 0 1 0 34 16 A12 12 0 1 1 22 -10 Z" fill="#FDE047" stroke={K} strokeWidth="2" />, fram: <g><path d="M36 20 Q50 -8 96 -4 Q80 4 84 20 Z" fill="#6366F1" {...S} /><circle cx="97" cy="-4" r="5" fill="#fff" {...S} /><text x="96" y="40" fontSize="14" fontWeight="800" fill="#4338CA">z</text><text x="104" y="30" fontSize="11" fontWeight="800" fill="#4338CA">z</text></g> },
+  hae: { bak: <g><g stroke="#F59E0B" strokeWidth="3.5" strokeLinecap="round">{[0, 45, 90, 135, 180, 225, 270, 315].map((v) => <line key={v} x1={16 + 17 * Math.cos(v * Math.PI / 180)} y1={10 + 17 * Math.sin(v * Math.PI / 180)} x2={16 + 23 * Math.cos(v * Math.PI / 180)} y2={10 + 23 * Math.sin(v * Math.PI / 180)} />)}</g><circle cx="16" cy="10" r="13" fill="#FBBF24" stroke={K} strokeWidth="2" /></g> },
+  nun: { fram: <g><rect x="34" y="66" width="52" height="10" rx="5" fill="#EF4444" {...S} /><rect x="70" y="70" width="10" height="22" rx="3" fill="#EF4444" {...S} />{[[14, 12], [104, 8], [8, 52], [112, 48]].map(([x, y]) => <g key={x} stroke="#38BDF8" strokeWidth="2" strokeLinecap="round"><line x1={x - 6} y1={y} x2={x + 6} y2={y} /><line x1={x - 3} y1={y - 5} x2={x + 3} y2={y + 5} /><line x1={x - 3} y1={y + 5} x2={x + 3} y2={y - 5} /></g>)}</g> },
+  bi: { fram: <g><path d="M92 2 V64 q0 6 -6 6 q-5 0 -5 -5" fill="none" stroke={K} strokeWidth="3" strokeLinecap="round" /><path d="M58 4 Q92 -34 126 4 Q118 -2 109 4 Q100 -2 92 4 Q84 -2 75 4 Q66 -2 58 4 Z" fill="#60A5FA" {...S} />{[[14, 6], [24, 26], [8, 40], [30, 0]].map(([x, y]) => <path key={x + y} d={`M${x} ${y} q-3 5 0 7 q3 -2 0 -7z`} fill="#38BDF8" />)}</g> },
+  beotkkot: { fram: <g><Blomma x={50} y={6} r={4.5} farg="#FBCFE8" mitt="#F472B6" /><Blomma x={14} y={20} r={4} farg="#FBCFE8" mitt="#F472B6" /><Blomma x={106} y={14} r={5} farg="#FBCFE8" mitt="#F472B6" /><Blomma x={108} y={66} r={3.5} farg="#FBCFE8" mitt="#F472B6" /><Blomma x={10} y={70} r={3.5} farg="#FBCFE8" mitt="#F472B6" /></g> },
+  nabi: { fram: <g><ellipse cx="72" cy="-2" rx="9" ry="7" fill="#E879F9" {...S} transform="rotate(-25 72 -2)" /><ellipse cx="88" cy="-2" rx="9" ry="7" fill="#E879F9" {...S} transform="rotate(25 88 -2)" /><ellipse cx="74" cy="10" rx="6" ry="4.5" fill="#F0ABFC" stroke={K} strokeWidth="2" /><ellipse cx="86" cy="10" rx="6" ry="4.5" fill="#F0ABFC" stroke={K} strokeWidth="2" /><path d="M80 -4 V14 M80 -4 q-3 -6 -6 -6 M80 -4 q3 -6 6 -6" fill="none" stroke={K} strokeWidth="2.2" strokeLinecap="round" /></g> },
+  sae: { fram: <g><ellipse cx="60" cy="0" rx="12" ry="9" fill="#86EFAC" {...S} /><path d="M52 2 q6 6 12 0" fill="none" stroke={K} strokeWidth="2" /><circle cx="66" cy="-3" r="1.8" fill={K} /><path d="M71 -2 L78 0 L71 3 Z" fill="#F97316" stroke={K} strokeWidth="1.5" strokeLinejoin="round" /><path d="M48 0 l-6 -4 v8 z" fill="#4ADE80" stroke={K} strokeWidth="1.5" strokeLinejoin="round" /></g> },
+  ori: { fram: <g><ellipse cx="58" cy="4" rx="12" ry="7" fill="#FDE047" {...S} /><circle cx="66" cy="-6" r="7" fill="#FDE047" {...S} /><circle cx="68" cy="-8" r="1.6" fill={K} /><path d="M72 -6 L79 -4 L72 -2 Z" fill="#FB923C" stroke={K} strokeWidth="1.5" strokeLinejoin="round" /></g> },
+  mudangbeolle: { fram: <g><circle cx="69" cy="-1" r="4.5" fill="#1F2937" /><ellipse cx="60" cy="4" rx="10" ry="8" fill="#EF4444" {...S} /><path d="M60 -4 V12" stroke={K} strokeWidth="2" /><circle cx="55" cy="2" r="2" fill="#1F2937" /><circle cx="65" cy="2" r="2" fill="#1F2937" /><circle cx="56" cy="8" r="1.6" fill="#1F2937" /><circle cx="64" cy="8" r="1.6" fill="#1F2937" /></g> },
+  ttalgi: { fram: <g><path d="M50 -2 Q60 -6 70 -2 Q72 10 60 18 Q48 10 50 -2 Z" fill="#F43F5E" {...S} />{[[55, 3], [60, 8], [65, 3], [60, 1], [57, 12], [63, 12]].map(([x, y]) => <ellipse key={x + "" + y} cx={x} cy={y} rx="0.9" ry="1.4" fill="#FEF3C7" />)}<path d="M50 -3 l5 -6 l5 4 l5 -4 l5 6 z" fill="#4ADE80" stroke={K} strokeWidth="1.8" strokeLinejoin="round" /></g> },
+  keikeu: { fram: <g><rect x="40" y="84" width="40" height="20" rx="3" fill="#FDE68A" {...S} /><path d="M40 90 q5 6 10 0 t10 0 t10 0 t10 0 V84 H40 Z" fill="#F9A8D4" stroke={K} strokeWidth="2" strokeLinejoin="round" /><rect x="58" y="72" width="4" height="12" fill="#60A5FA" stroke={K} strokeWidth="1.5" /><path d="M60 62 q4 5 0 9 q-4 -4 0 -9z" fill="#F97316" /></g> },
+  yeoreum: { fram: <g><rect x="36" y="23" width="20" height="13" rx="5" fill="#1F2937" {...S} /><rect x="64" y="23" width="20" height="13" rx="5" fill="#1F2937" {...S} /><path d="M56 28 h8" stroke={K} strokeWidth="3" /><path d="M40 26 l5 0" stroke="#fff" strokeWidth="2" strokeLinecap="round" opacity="0.7" /><path d="M68 26 l5 0" stroke="#fff" strokeWidth="2" strokeLinecap="round" opacity="0.7" /><Blomma x={86} y={6} r={5} farg="#FB7185" mitt="#FDE047" /></g> },
+  ribon: { fram: <g><path d="M60 8 L44 -2 L44 16 Z M60 8 L76 -2 L76 16 Z" fill="#EC4899" {...S} /><circle cx="60" cy="8" r="5" fill="#F472B6" {...S} /></g> },
+  pati: { fram: <g><path d="M48 14 L72 14 L62 -22 Z" fill="#FBBF24" {...S} /><circle cx="62" cy="-23" r="4.5" fill="#F472B6" {...S} /><circle cx="56" cy="6" r="2.2" fill="#EC4899" /><circle cx="64" cy="-4" r="2.2" fill="#3B82F6" /><circle cx="66" cy="8" r="2.2" fill="#10B981" />{[[14, 10, "#F472B6", 20], [104, 4, "#60A5FA", -30], [10, 48, "#FACC15", 40], [110, 40, "#34D399", -10], [24, -6, "#A78BFA", 60]].map(([x, y, f, r]) => <rect key={x} x={x} y={y} width="7" height="4" rx="1" fill={f} transform={`rotate(${r} ${x} ${y})`} />)}</g> },
+  subak: { fram: <g><path d="M38 84 A22 22 0 0 0 82 84 Z" fill="#F87171" {...S} /><path d="M38 84 A22 22 0 0 0 82 84" fill="none" stroke="#22C55E" strokeWidth="5" /><path d="M38 84 A22 22 0 0 0 82 84 Z" fill="none" {...S} />{[[52, 90], [60, 96], [68, 90], [60, 88]].map(([x, y]) => <ellipse key={x + "" + y} cx={x} cy={y} rx="1.5" ry="2.3" fill="#1F2937" />)}</g> },
+  chum: { fram: <g><rect x="99" y="44" width="6" height="34" rx="3" fill="#E5E7EB" {...S} transform="rotate(20 102 60)" /><circle cx="109" cy="34" r="12" fill="#F9A8D4" {...S} /><circle cx="109" cy="34" r="6" fill="#fff" opacity="0.7" /><path d="M14 20 q-6 8 0 16 M6 16 q-8 12 0 24" fill="none" stroke="#C026D3" strokeWidth="2.5" strokeLinecap="round" /><Stjarna x={30} y={0} r={7} farg="#F0ABFC" /></g> },
+  hwaiting: { fram: <g><rect x="33" y="16" width="54" height="9" rx="3" fill="#fff" {...S} /><circle cx="60" cy="20.5" r="3.6" fill="#EF4444" /><path d="M34 20 l-12 -6 l2 10 z" fill="#fff" stroke={K} strokeWidth="2" strokeLinejoin="round" /><text x="60" y="-2" textAnchor="middle" fontSize="13" fontWeight="800" fill="#C2410C">화이팅!</text></g> },
+  // Specialstickers (guld och halo)
+  medalj: { fram: <g><path d="M46 64 L56 86 L64 86 L74 64 L66 64 L60 78 L54 64 Z" fill="#3B82F6" stroke={K} strokeWidth="2" strokeLinejoin="round" /><circle cx="60" cy="92" r="10" fill="#FBBF24" {...S} /><Stjarna x={60} y={92} r={5.5} farg="#FEF3C7" kant={false} /></g> },
+  mantel: { bak: <path d="M34 50 Q10 92 0 116 L120 116 Q110 92 86 50 Z" fill="#DC2626" {...S} />, fram: <g><path d="M36 26 Q60 18 84 26 L84 34 Q60 28 36 34 Z" fill="#DC2626" stroke={K} strokeWidth="2" /><circle cx="60" cy="90" r="10" fill="#FDE047" {...S} /><Stjarna x={60} y={90} r={6} farg="#DC2626" kant={false} /></g> },
+  kulram: { fram: <g><rect x="34" y="80" width="52" height="26" rx="3" fill="#FEF3C7" stroke="#92400E" strokeWidth="3.5" />{[87, 94, 101].map((y, r) => <g key={y}><line x1="36" y1={y} x2="84" y2={y} stroke="#92400E" strokeWidth="1.5" />{[0, 1, 2].map((i) => <circle key={i} cx={42 + i * 8 + r * 4} cy={y} r="3.2" fill={["#EF4444", "#3B82F6", "#22C55E"][r]} stroke={K} strokeWidth="1" />)}</g>)}</g> },
+  pokal: { fram: <g><path d="M46 76 h28 v6 a14 14 0 0 1 -28 0 Z" fill="#FBBF24" {...S} /><path d="M46 80 q-8 0 -8 6 q0 6 9 6 M74 80 q8 0 8 6 q0 6 -9 6" fill="none" stroke={K} strokeWidth="2.5" /><rect x="57" y="95" width="6" height="6" fill="#F59E0B" stroke={K} strokeWidth="2" /><rect x="48" y="100" width="24" height="6" rx="2" fill="#F59E0B" {...S} /><Stjarna x={60} y={83} r={4.5} farg="#FEF3C7" kant={false} /></g> },
+  raket: { fram: <g transform="rotate(25 106 40)"><path d="M100 58 q6 14 12 0 z" fill="#F97316" /><path d="M106 12 Q116 26 114 54 H98 Q96 26 106 12 Z" fill="#fff" {...S} /><circle cx="106" cy="32" r="4.5" fill="#60A5FA" stroke={K} strokeWidth="2" /><path d="M98 44 l-7 12 h8 Z M114 44 l7 12 h-8 Z" fill="#EF4444" stroke={K} strokeWidth="2" strokeLinejoin="round" /></g> },
+  vingar: { bak: <g><path d="M30 60 Q-4 30 -8 58 Q-2 70 8 68 Q0 80 12 84 Q22 84 30 74 Z" fill="#fff" {...S} /><path d="M90 60 Q124 30 128 58 Q122 70 112 68 Q120 80 108 84 Q98 84 90 74 Z" fill="#fff" {...S} /></g>, fram: <ellipse cx="60" cy="-6" rx="18" ry="5" fill="none" stroke="#FACC15" strokeWidth="4" /> },
+  horn: { fram: <g><path d="M53 12 L67 12 L60 -20 Z" fill="#F9A8D4" {...S} /><path d="M55 4 l9 -3 M56 -4 l7 -2" stroke={K} strokeWidth="1.5" /><Blomma x={80} y={10} r={4} farg="#C4B5FD" mitt="#FDE047" /><Blomma x={40} y={10} r={4} farg="#99F6E4" mitt="#FDE047" /></g> },
+  trollhatt: { fram: <g><path d="M38 14 L82 14 L64 -28 Z" fill="#4338CA" {...S} /><ellipse cx="60" cy="14" rx="30" ry="6" fill="#4338CA" {...S} /><Stjarna x={60} y={0} r={5} farg="#FDE047" kant={false} /><Stjarna x={68} y={-14} r={3.5} farg="#FDE047" kant={false} /><path d="M98 80 L112 44" stroke={K} strokeWidth="4" strokeLinecap="round" /><Stjarna x={113} y={40} r={9} /></g> },
+  krona: { fram: <g><path d="M40 14 L42 -6 L51 4 L60 -10 L69 4 L78 -6 L80 14 Z" fill="#FBBF24" {...S} /><circle cx="60" cy="6" r="3" fill="#EF4444" /><circle cx="49" cy="9" r="2.2" fill="#3B82F6" /><circle cx="71" cy="9" r="2.2" fill="#22C55E" /></g> },
+  kosmos: { bak: <g><circle cx="104" cy="14" r="11" fill="#A78BFA" stroke={K} strokeWidth="2" /><ellipse cx="104" cy="14" rx="19" ry="5" fill="none" stroke="#FDE047" strokeWidth="2.5" transform="rotate(-20 104 14)" /><Stjarna x={14} y={8} r={6} farg="#FDE047" kant={false} /><Stjarna x={6} y={44} r={4} farg="#fff" kant={false} /><Stjarna x={116} y={56} r={4} farg="#fff" kant={false} /><Stjarna x={30} y={-14} r={3.5} farg="#fff" kant={false} /></g>, fram: <g><path d="M36 22 C36 0 84 0 84 22" fill="none" stroke="#E5E7EB" strokeWidth="5" /><circle cx="60" cy="-2" r="3" fill="#F87171" stroke={K} strokeWidth="1.5" /><path d="M60 1 V8" stroke={K} strokeWidth="1.5" /></g> },
+};
+
+// Capybaran med sin sak. Samma figur som på startsidan, i ett större fönster så att saken får plats.
+function CapyFigur({ sak, storlek = 80 }) {
+  const s = CAPY_SAKER[sak] || {};
+  return (
+    <svg viewBox="-12 -30 144 150" width={storlek} height={storlek * 150 / 144} aria-hidden="true" style={{ overflow: "visible" }}>
+      {s.bak}
+      <ellipse cx="60" cy="107" rx="44" ry="4" fill={K} opacity="0.12" />
+      <g stroke={K} strokeWidth="3.2" strokeLinejoin="round" strokeLinecap="round">
+        <path d="M14 78 C14 56 30 46 60 46 C90 46 106 56 106 78 C106 96 94 104 60 104 C26 104 14 96 14 78 Z" fill="#D9A066" />
+        <path d="M38 12 a5 5 0 0 1 9 -3" fill="#C98A50" />
+        <path d="M73 9 a5 5 0 0 1 9 3" fill="#C98A50" />
+        <path d="M36 26 C36 14 44 9 60 9 C76 9 84 14 84 26 L86 58 C86 70 76 76 60 76 C44 76 34 70 34 58 Z" fill="#D9A066" />
+        <path d="M55 52 v6 M65 52 v6" fill="none" />
+        <path d="M44 86 q-1 7 5 8 M76 86 q1 7 -5 8" fill="none" />
+        <path d="M30 103 q6 -7 14 0 M76 103 q6 -7 14 0" fill="#C98A50" />
+      </g>
+      {s.blund ? (
+        <path d="M42 31 q4 4 8 0 M70 31 q4 4 8 0" fill="none" stroke="#3B2416" strokeWidth="2.6" strokeLinecap="round" />
+      ) : (
+        <>
+          <ellipse cx="46" cy="30" rx="2.6" ry="3.4" fill="#3B2416" />
+          <ellipse cx="74" cy="30" rx="2.6" ry="3.4" fill="#3B2416" />
+        </>
+      )}
+      <ellipse cx="42" cy="44" rx="5" ry="3" fill="#F29B7A" opacity="0.5" />
+      <ellipse cx="78" cy="44" rx="5" ry="3" fill="#F29B7A" opacity="0.5" />
+      {s.fram}
+    </svg>
+  );
+}
+
+function CapySticker({ sticker, last = false, ny = false }) {
+  const nr = CAPY.findIndex((c) => c.id === sticker.id);
+  const lutning = ((nr * 37) % 9) - 4; // sitter lite snett, som i ett riktigt album
+  if (last) {
+    return (
+      <div className="capysticker last" style={{ transform: `rotate(${lutning / 2}deg)` }} aria-label="Capybara-sticker, inte upplåst">
+        <span className="capy-fraga">?</span>
+      </div>
+    );
+  }
+  return (
+    <div className={`capysticker${ny ? " ny" : ""}`} style={{ background: sticker.farg, transform: `rotate(${lutning}deg)` }}>
+      <CapyFigur sak={sticker.id} storlek={72} />
+      <span className="capynamn">{sticker.namn}</span>
+      <button type="button" className="capyord" onClick={() => lasUpp(sticker.ko, "ko-KR")} title={`Lyssna: ${sticker.uttal}`}>
+        <span className="hangul-liten">{sticker.ko}</span> {sticker.uttal}
+      </button>
+      <span className="capybetyder">= {sticker.betyder}</span>
+    </div>
+  );
+}
+
+// Ediths guld- och halocapybaror.
+function CapySpecial({ utmaning, last = false, ny = false }) {
+  const marke = utmaning.sort === "halo" ? "HALO" : "GULD";
+  if (last) {
+    return (
+      <div className={`capysticker special ${utmaning.sort} last`} aria-label={`${marke}-sticker, inte upplåst`}>
+        <span className="capy-fraga">?</span>
+        <span className="spmarke">{marke}</span>
+      </div>
+    );
+  }
+  return (
+    <div className={`capysticker special ${utmaning.sort}${ny ? " ny" : ""}`}>
+      <span className="spmarke">{marke}</span>
+      <CapyFigur sak={utmaning.sak} storlek={64} />
+      <span className="capynamn">{utmaning.namn}</span>
+    </div>
+  );
+}
+
+function CapyAlbum({ barn, belo, onTillbaka }) {
+  const antal = belo.samling || 0;
+  const djur = CAPY_ALBUM.filter((x) => x.sort === "djur");
+  const capyStart = djur.length; // capybarorna kommer efter djuren i albumet
+  const harCapy = Math.max(0, Math.min(antal - capyStart, CAPY.length));
+  return (
+    <main className="app">
+      <div className="topp capy">
+        <button className="pill" onClick={onTillbaka}>Tillbaka</button>
+        <h1>Mitt stickeralbum</h1>
+        <p>{Math.min(antal, CAPY_ALBUM.length)} av {CAPY_ALBUM.length} stickers. En ny för varje förhör, två om du har minst 80 % rätt.</p>
+        <Capybara className="capy-bild" storlek={96} />
+      </div>
+      <div className="sida">
+        <p className="dov">Du har gjort {belo.forhor || 0} förhör och tränat {(belo.dagar || []).length} olika dagar.</p>
+        <Utmaningar
+          belo={belo}
+          typ="capy"
+          halotext="De svåraste utmaningarna, för de allra finaste capybarorna."
+          extra="Mattepass = pass i matte."
+          kort={(u) => <CapySpecial utmaning={u} last={!u.klar} />}
+        />
+        <section className="kort">
+          <div className="kpopsida-rubrik">
+            <h2 style={{ margin: 0 }}>Capybaror</h2>
+            <span className="dov" style={{ marginLeft: "auto" }}>{harCapy} av {CAPY.length}</span>
+          </div>
+          <p className="dov" style={{ margin: 0 }}>Tryck på det koreanska ordet så hör du hur det låter.</p>
+          <div className="capygrid">
+            {CAPY.map((c, i) => <CapySticker key={c.id} sticker={c} last={capyStart + i >= antal} />)}
+          </div>
+        </section>
+        <section className="kort">
+          <div className="kpopsida-rubrik">
+            <h2 style={{ margin: 0 }}>Djur</h2>
+            <span className="dov" style={{ marginLeft: "auto" }}>{Math.min(antal, djur.length)} av {djur.length}</span>
+          </div>
+          <div className="samling">
+            {djur.map((x, i) => (
+              <span key={i} className="samlad" style={{ background: i < antal ? "#fff" : "#F3F4F6", opacity: i < antal ? 1 : 0.5 }}>
+                <span style={{ fontSize: 34 }} aria-hidden="true">{i < antal ? x.tecken : "?"}</span>
+                <span style={{ fontSize: 11, fontWeight: 700 }}>{i < antal ? x.namn : "???"}</span>
+              </span>
+            ))}
+          </div>
+        </section>
+      </div>
+    </main>
+  );
+}
+
 // Spelarkort i röd/vit Liverpool-stil. Bilden är en som familjen själv valt på mobilen.
 // Guld- och halostickers: specialversioner av de mest kända spelarna som låses upp av utmaningar.
 function SpecialKort({ utmaning, bild = "", last = false, ny = false }) {
@@ -1865,9 +2107,10 @@ function SpecialKort({ utmaning, bild = "", last = false, ny = false }) {
   );
 }
 
-// Verners utmaningar med förlopp. Varje rad: kortet, vad som krävs och hur långt han har kommit.
-function Utmaningar({ belo, bilder }) {
-  const lage = utmaningsLage(belo);
+// Utmaningar med förlopp (Verners spelarkort och Ediths capybaror). Varje rad: stickern,
+// vad som krävs och hur långt barnet har kommit. kort(u) ritar stickern.
+function Utmaningar({ belo, typ, kort, halotext, extra = "" }) {
+  const lage = utmaningsLage(belo, typ);
   const fran = new Date(lage.fran + "T12:00:00").toLocaleDateString("sv-SE", { day: "numeric", month: "long" });
   const grupp = (rubrik, info, lista) => (
     <div className="kort utmaningar">
@@ -1875,9 +2118,9 @@ function Utmaningar({ belo, bilder }) {
       <p className="dov" style={{ margin: 0 }}>{info}</p>
       {lista.map((u) => (
         <div key={u.id} className={`utmaning${u.klar ? " klar" : ""}`}>
-          <SpecialKort utmaning={u} bild={bilder?.spelare?.[u.spelare]} last={!u.klar} />
+          {kort(u)}
           <div className="utmtext">
-            <strong>{u.klar ? u.spelare : u.rubrik}</strong>
+            <strong>{u.klar ? u.namn : u.rubrik}</strong>
             <span>{u.text}</span>
             <div className="forlopp" role="progressbar" aria-valuemin={0} aria-valuemax={u.mal} aria-valuenow={u.nu}>
               <span style={{ width: `${Math.round((u.nu / u.mal) * 100)}%` }} />
@@ -1890,9 +2133,9 @@ function Utmaningar({ belo, bilder }) {
   );
   return (
     <>
-      {grupp("Guldstickers", "Klara utmaningen så låses guldkortet upp.", lage.guld)}
-      {grupp("Halostickers", "De svåraste utmaningarna, för de största legendarerna.", lage.halo)}
-      <p className="dov" style={{ fontSize: 12 }}>Utmaningarna räknas från {fran}. Språkpass = pass i svenska, engelska eller andra språk.</p>
+      {grupp("Guldstickers", "Klara utmaningen så låses guldstickern upp.", lage.guld)}
+      {grupp("Halostickers", halotext, lage.halo)}
+      <p className="dov" style={{ fontSize: 12 }}>Utmaningarna räknas från {fran}. {extra}</p>
     </>
   );
 }
